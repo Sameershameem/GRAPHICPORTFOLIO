@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Velisqa Reel</title>
+<style>
+  @font-face { font-family: "Cormorant"; font-weight: 300; src: url(node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-300-normal.woff2); }
+  @font-face { font-family: "Cormorant"; font-weight: 500; src: url(node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-normal.woff2); }
+  @font-face { font-family: "Cormorant"; font-weight: 400; font-style: italic; src: url(node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-400-italic.woff2); }
+  @font-face { font-family: "Tiro"; src: url(node_modules/@fontsource/tiro-devanagari-hindi/files/tiro-devanagari-hindi-devanagari-400-normal.woff2); }
+  @font-face { font-family: "Tiro"; font-style: italic; src: url(node_modules/@fontsource/tiro-devanagari-hindi/files/tiro-devanagari-hindi-devanagari-400-italic.woff2); }
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #050403; }
+  canvas { position: absolute; inset: 0; }
+  .gold {
+    background: linear-gradient(100deg, #9a7232 0%, #f7e3a8 28%, #c9973f 50%, #fff3cf 68%, #a77a35 100%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  #logo { position: absolute; top: 120px; width: 100%; text-align: center; font: 500 46px "Cormorant"; letter-spacing: 0.55em; text-indent: 0.55em; opacity: 0; }
+  #cap { position: absolute; bottom: 250px; width: 100%; text-align: center; font: 72px/1.35 "Tiro"; padding: 0 90px; box-sizing: border-box; opacity: 0; text-shadow: none; filter: drop-shadow(0 4px 18px rgba(0,0,0,.85)); }
+  #flash { position: absolute; top: 50%; width: 100%; transform: translateY(-50%); text-align: center; font: 300 170px "Cormorant"; letter-spacing: 0.32em; text-indent: 0.32em; opacity: 0; filter: drop-shadow(0 6px 30px rgba(0,0,0,.9)); }
+  #end { position: absolute; inset: 0; opacity: 0; }
+  #end .word { position: absolute; top: 1080px; width: 100%; text-align: center; font: 300 150px "Cormorant"; letter-spacing: 0.3em; text-indent: 0.3em; }
+  #end .tag { position: absolute; top: 1300px; width: 100%; text-align: center; font: italic 400 56px "Cormorant"; color: #e9d6a6; letter-spacing: 0.08em; }
+  #end .line { position: absolute; top: 1270px; left: 50%; width: 0; height: 2px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, #e6c47a, transparent); }
+  #end .cta { position: absolute; top: 1480px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 30px 70px; border: 2px solid rgba(230,196,122,.85); border-radius: 80px; font: 500 64px "Cormorant"; letter-spacing: 0.06em; color: #f6e7bf; background: rgba(20,14,6,.45); }
+  #vig { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 60% at 50% 48%, transparent 55%, rgba(0,0,0,.72) 100%); pointer-events: none; }
+  #fade { position: absolute; inset: 0; background: #000; opacity: 0; }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/" } }</script>
+</head>
+<body>
+<div id="vig"></div><div style="position:absolute;left:0;right:0;bottom:0;height:620px;background:linear-gradient(transparent,rgba(0,0,0,.55))"></div>
+<div id="logo" class="gold">VELISQA</div>
+<div id="flash" class="gold">VELISQA</div>
+<div id="cap" class="gold"></div>
+<div id="end">
+  <div class="word gold">VELISQA</div>
+  <div class="line"></div>
+  <div class="tag">Fine Jewellery</div>
+  <div class="cta">Shop on velisqa.com</div>
+</div>
+<div id="fade"></div>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const W = 1080, H = 1920;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.82;
+document.body.prepend(renderer.domElement);
+
+// ---------- deterministic random ----------
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const ease = (x) => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const win = (t, a, b, f = 0.5) => clamp01((t - a) / f) * clamp01((b - t) / f);
+
+// ---------- environment: studio reflections with warm softboxes ----------
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new RoomEnvironment();
+const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 7.2, 4.8) });
+[[-6, 4, 3], [6, 6, -2], [0, 9, 5]].forEach(([x, y, z]) => {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.6, 2.5), warm); b.position.set(x, y, z); b.lookAt(0, 0, 0); envScene.add(b);
+});
+const envTex = pmrem.fromScene(envScene, 0.02).texture;
+
+function makeScene() {
+  const s = new THREE.Scene();
+  s.environment = envTex;
+  s.environmentIntensity = 1.0;
+  // background: warm radial gradient
+  const c = document.createElement("canvas"); c.width = 512; c.height = 1024;
+  const g = c.getContext("2d");
+  const grd = g.createRadialGradient(256, 470, 10, 256, 512, 640);
+  grd.addColorStop(0, "#3a2512"); grd.addColorStop(0.45, "#160d06"); grd.addColorStop(1, "#030202");
+  g.fillStyle = grd; g.fillRect(0, 0, 512, 1024);
+  const bt = new THREE.CanvasTexture(c); bt.colorSpace = THREE.SRGBColorSpace;
+  s.background = bt;
+  const key = new THREE.SpotLight(0xffe2b0, 18, 0, 0.5, 0.6); key.position.set(3, 6, 5); s.add(key);
+  const rim = new THREE.PointLight(0xffc98a, 8); rim.position.set(-4, 2, -3); s.add(rim);
+  return s;
+}
+
+// ---------- shared textures ----------
+function spriteTex(draw) { const c = document.createElement("canvas"); c.width = c.height = 256; draw(c.getContext("2d")); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const bokehTex = spriteTex((g) => { const r = g.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, "rgba(255,255,255,.9)"); r.addColorStop(0.7, "rgba(255,255,255,.55)"); r.addColorStop(0.85, "rgba(255,255,255,.75)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
+const starTex = spriteTex((g) => {
+  g.globalCompositeOperation = "lighter";
+  const glow = g.createRadialGradient(128, 128, 0, 128, 128, 60); glow.addColorStop(0, "rgba(255,255,255,1)"); glow.addColorStop(1, "rgba(255,240,210,0)");
+  g.fillStyle = glow; g.fillRect(0, 0, 256, 256);
+  for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+    g.save(); g.translate(128, 128); g.rotate(a);
+    const len = a % (Math.PI / 2) === 0 ? 128 : 60;
+    const lg = g.createLinearGradient(-len, 0, len, 0); lg.addColorStop(0, "rgba(255,240,210,0)"); lg.addColorStop(0.5, "rgba(255,255,255,1)"); lg.addColorStop(1, "rgba(255,240,210,0)");
+    g.fillStyle = lg; g.fillRect(-len, -2, len * 2, 4); g.restore();
+  }
+});
+const dotTex = spriteTex((g) => { const r = g.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.3, "rgba(255,230,170,.6)"); r.addColorStop(1, "rgba(255,200,120,0)"); g.fillStyle = r; g.fillRect(0, 0, 256, 256); });
+
+function addBokeh(s, n, center, spread) {
+  const group = new THREE.Group();
+  const cols = [0xffc977, 0xffe7b8, 0xd99a4a, 0xfff1d6];
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.SpriteMaterial({ map: bokehTex, color: cols[i % 4], transparent: true, opacity: 0.04 + rnd() * 0.1, depthWrite: false, blending: THREE.AdditiveBlending });
+    const sp = new THREE.Sprite(m); const sc = 0.4 + rnd() * 1.2; sp.scale.set(sc, sc, 1);
+    sp.position.set(center.x + (rnd() - 0.5) * spread, center.y + (rnd() - 0.5) * spread * 1.7, center.z - 6 - rnd() * 6);
+    sp.userData = { base: sp.position.clone(), ph: rnd() * 6.28, sp: 0.1 + rnd() * 0.25 };
+    group.add(sp);
+  }
+  s.add(group); return group;
+}
+function addDust(s, n, spread) {
+  const geo = new THREE.BufferGeometry(); const p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { p[i * 3] = (rnd() - 0.5) * spread; p[i * 3 + 1] = (rnd() - 0.5) * spread * 1.8; p[i * 3 + 2] = (rnd() - 0.5) * spread; }
+  geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: dotTex, size: 0.06, color: 0xffd793, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.add(pts); return pts;
+}
+function animAmbient(bokeh, dust, t) {
+  bokeh.children.forEach((b) => { const u = b.userData; b.position.x = u.base.x + Math.sin(t * u.sp + u.ph) * 0.4; b.position.y = u.base.y + Math.cos(t * u.sp * 0.8 + u.ph) * 0.3; });
+  dust.rotation.y = t * 0.05; dust.position.y = (t * 0.06) % 1;
+}
+
+// ---------- materials ----------
+const gold = new THREE.MeshPhysicalMaterial({ color: 0xf2c36b, metalness: 1, roughness: 0.13, clearcoat: 0.4, clearcoatRoughness: 0.08 });
+const roseGold = new THREE.MeshPhysicalMaterial({ color: 0xf0b49a, metalness: 1, roughness: 0.14, clearcoat: 0.4 });
+const gem = (color, att) => new THREE.MeshPhysicalMaterial({
+  color, metalness: 0.15, roughness: 0.02, transmission: 0.35, ior: 2.4, thickness: 0.6, dispersion: 4,
+  iridescence: 0.6, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 600],
+  emissive: new THREE.Color(att ?? color), emissiveIntensity: 0.12,
+  specularIntensity: 1, specularColor: new THREE.Color(0xffffff), envMapIntensity: 2.6, flatShading: true });
+const diamond = gem(0xffffff, 0xffffff);
+const emerald = gem(0x2fbf7f, 0x0e8a55); emerald.ior = 1.58; emerald.emissiveIntensity = 0.35; emerald.iridescence = 0.2;
+const ruby = gem(0xff3a60, 0xc0102e); ruby.ior = 1.76; ruby.emissiveIntensity = 0.35; ruby.iridescence = 0.2;
+
+// brilliant-cut gem via lathe (faceted by low segment count + flat shading)
+function brilliant(r = 1, segs = 16) {
+  const pts = [new THREE.Vector2(0.0001, -0.86 * r), new THREE.Vector2(1.0 * r, -0.02 * r), new THREE.Vector2(1.0 * r, 0.02 * r), new THREE.Vector2(0.82 * r, 0.2 * r), new THREE.Vector2(0.56 * r, 0.33 * r), new THREE.Vector2(0.0001, 0.33 * r)];
+  const g = new THREE.LatheGeometry(pts, segs); g.computeVertexNormals(); return g;
+}
+function teardrop(r = 1) {
+  const pts = []; for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI; pts.push(new THREE.Vector2(Math.sin(a) * r * (0.55 + 0.45 * (i / 10)), -Math.cos(a) * r * 1.5 + 0.2 * r)); }
+  return new THREE.LatheGeometry(pts, 14);
+}
+
+// glints: star sprites that flicker on gem positions
+function addGlints(parent, positions, size = 0.5) {
+  const arr = positions.map((p, i) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, color: 0xfff4dc, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    sp.position.copy(p); sp.userData = { ph: rnd() * 10, f: 0.7 + rnd() * 1.4, size: size * (0.6 + rnd() * 0.8) }; parent.add(sp); return sp;
+  });
+  return (t) => arr.forEach((sp) => { const u = sp.userData; const v = Math.pow(Math.max(0, Math.sin(t * u.f * 2.2 + u.ph)), 14); sp.material.opacity = v; const sc = u.size * (0.4 + v); sp.scale.set(sc, sc, 1); sp.material.rotation = t * 0.3 + u.ph; });
+}
+
+const scenes = [];
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);
+
+// ===== Scene 1: solitaire ring =====
+{
+  const s = makeScene(); const root = new THREE.Group(); s.add(root);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1, 0.11, 64, 220), roseGold); root.add(band);
+  const head = new THREE.Group(); head.position.y = 1.12; root.add(head);
+  const d = new THREE.Mesh(brilliant(0.42, 16), diamond); d.position.y = 0.42; head.add(d);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const pr = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.62, 12), roseGold); pr.position.set(Math.cos(a) * 0.36, 0.25, Math.sin(a) * 0.36); pr.rotation.z = -Math.cos(a) * 0.25; pr.rotation.x = Math.sin(a) * 0.25; head.add(pr); }
+  const cup = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.04, 16, 64), roseGold); cup.rotation.x = Math.PI / 2; cup.position.y = 0.1; head.add(cup);
+  // pavé shoulders
+  const pave = []; for (let i = -7; i <= 7; i++) { if (Math.abs(i) < 2) continue; const a = Math.PI / 2 + i * 0.075; const m = new THREE.Mesh(brilliant(0.05, 8), diamond); m.position.set(Math.cos(a) * 1.11, Math.sin(a) * 1.11, 0); m.lookAt(0, 0, 0); m.rotateX(-Math.PI / 2); root.add(m); pave.push(m.position.clone()); }
+  const glint = addGlints(root, [new THREE.Vector3(0.12, 1.75, 0.2), new THREE.Vector3(-0.2, 1.6, 0.3), new THREE.Vector3(0.25, 1.5, -0.1), ...pave.filter((_, i) => i % 3 === 0)], 0.55);
+  const bokeh = addBokeh(s, 26, new THREE.Vector3(0, 0.8, 0), 9); const dust = addDust(s, 160, 7);
+  scenes.push({ s, start: 0, end: 4.6, update(t) {
+    const k = t / 4.6;
+    root.rotation.y = -0.9 + k * 1.4; root.rotation.x = 0.18;
+    const r = 8.4 - ease(k) * 1.5; cam.position.set(Math.sin(0.2) * r, 1.9 + k * 0.3, Math.cos(0.2) * r); cam.lookAt(0, 0.75 - k * 0.1, 0); cam.fov = 30;
+    glint(t); animAmbient(bokeh, dust, t);
+  } });
+}
+
+// ===== Scene 2: emerald necklace =====
+{
+  const s = makeScene(); const root = new THREE.Group(); s.add(root);
+  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-3.2, 3.2, -0.6), new THREE.Vector3(-2.2, 1.0, 0), new THREE.Vector3(-1.0, -0.4, 0.2), new THREE.Vector3(0, -0.8, 0.25), new THREE.Vector3(1.0, -0.4, 0.2), new THREE.Vector3(2.2, 1.0, 0), new THREE.Vector3(3.2, 3.2, -0.6)]);
+  const N = 150; const link = new THREE.TorusGeometry(0.075, 0.022, 12, 28); const inst = new THREE.InstancedMesh(link, gold, N); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1);
+  for (let i = 0; i < N; i++) { const u = i / (N - 1); const p = curve.getPointAt(u); const tg = curve.getTangentAt(u); q.setFromUnitVectors(new THREE.Vector3(1, 0, 0), tg); const tw = new THREE.Quaternion().setFromAxisAngle(tg, i % 2 ? Math.PI / 2 : 0); q.premultiply(tw); m4.compose(p, q, new THREE.Vector3(1, 1, 1)); inst.setMatrixAt(i, m4); }
+  root.add(inst);
+  // stations of small diamonds along the chain
+  const glintPts = [];
+  for (let i = 1; i < 10; i++) { const u = 0.2 + i * 0.06; if (Math.abs(u - 0.5) < 0.05) continue; const p = curve.getPointAt(u); const g = new THREE.Mesh(brilliant(0.09, 10), diamond); g.position.copy(p); g.position.z += 0.06; g.rotation.x = Math.PI / 2; root.add(g); const bz = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.02, 10, 32), gold); bz.position.copy(g.position); root.add(bz); glintPts.push(g.position.clone().add(new THREE.Vector3(0, 0, 0.1))); }
+  // pendant
+  const pend = new THREE.Group(); pend.position.set(0, -0.86, 0.3); root.add(pend);
+  const bail = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 12, 32), gold); bail.position.y = -0.05; pend.add(bail);
+  const halo = new THREE.Group(); halo.position.y = -0.75; pend.add(halo);
+  const em = new THREE.Mesh(teardrop(0.38), emerald); em.rotation.z = Math.PI; em.scale.set(1, 1, 0.55); halo.add(em);
+  for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; const rx = 0.48, ry = 0.66; const p = new THREE.Vector3(Math.sin(a) * rx * (0.75 + 0.25 * Math.cos(a)), -Math.cos(a) * ry + 0.0, 0.06); const g = new THREE.Mesh(brilliant(0.065, 8), diamond); g.position.copy(p); g.rotation.x = Math.PI / 2; halo.add(g); if (i % 3 === 0) glintPts.push(p.clone().add(halo.position).add(pend.position)); }
+  const rimT = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.025, 12, 80), gold); rimT.scale.set(0.95, 1.2, 1); halo.add(rimT);
+  glintPts.push(new THREE.Vector3(0.05, -1.45, 0.55));
+  const glint = addGlints(root, glintPts, 0.5);
+  const bokeh = addBokeh(s, 30, new THREE.Vector3(0, 0, 0), 10); const dust = addDust(s, 160, 7);
+  // velvet bust suggestion: dark curved surface
+  const vel = new THREE.Mesh(new THREE.SphereGeometry(6, 64, 32), new THREE.MeshStandardMaterial({ color: 0x0c0806, roughness: 0.95 })); vel.position.set(0, -2.5, -6.2); s.add(vel);
+  scenes.push({ s, start: 4.6, end: 9.0, update(t) {
+    const k = (t - 4.6) / 4.4;
+    pend.rotation.z = Math.sin(t * 1.6) * 0.04; pend.rotation.y = Math.sin(t * 0.9) * 0.25;
+    const sx = -1.4 + ease(k) * 2.2; cam.position.set(sx, -1.4 + k * 0.4, 8.2 - ease(k) * 2.0); cam.lookAt(0, -1.55 + k * 0.1, 0.3); cam.fov = 30;
+    glint(t); animAmbient(bokeh, dust, t);
+  } });
+}
+
+// ===== Scene 3: chandelier drop earring =====
+{
+  const s = makeScene(); const root = new THREE.Group(); s.add(root);
+  const glintPts = [];
+  const build = (x, z, ph) => {
+    const e = new THREE.Group(); e.position.set(x, 1.4, z); root.add(e);
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 12, 64, Math.PI * 1.2), gold); hook.rotation.z = Math.PI * 0.4; hook.position.y = 0.25; e.add(hook);
+    const top = new THREE.Mesh(brilliant(0.16, 12), diamond); top.rotation.x = Math.PI / 2; e.add(top);
+    const tb = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.03, 12, 40), gold); e.add(tb);
+    const sw = new THREE.Group(); sw.position.y = -0.2; e.add(sw);
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.035, 14, 80, Math.PI), gold); arc.rotation.z = Math.PI; arc.position.y = -0.55; sw.add(arc);
+    for (let i = 0; i < 9; i++) { const a = Math.PI + (i / 8) * Math.PI; const p = new THREE.Vector3(Math.cos(a) * 0.55, -0.55 + Math.sin(a) * 0.55, 0.03); const g = new THREE.Mesh(brilliant(0.06, 8), diamond); g.position.copy(p); g.rotation.x = Math.PI / 2; sw.add(g); }
+    const drops = [];
+    for (let i = -2; i <= 2; i++) {
+      const dg = new THREE.Group(); dg.position.set(i * 0.24, -0.55 - Math.sqrt(Math.max(0, 0.3 - (i * 0.24) ** 2)) * 1.0 - 0.05, 0); sw.add(dg);
+      const len = 0.25 + (2 - Math.abs(i)) * 0.18; const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, len, 8), gold); wire.position.y = -len / 2; dg.add(wire);
+      const isRuby = i === 0; const t = new THREE.Mesh(teardrop(isRuby ? 0.17 : 0.11), isRuby ? ruby : diamond); t.rotation.z = Math.PI; t.position.y = -len - (isRuby ? 0.2 : 0.13); dg.add(t);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), gold); cap.position.y = -len; dg.add(cap);
+      drops.push({ dg, ph: i * 0.6 });
+      if (Math.abs(i) !== 1) glintPts.push(new THREE.Vector3(x + i * 0.24, 1.4 - 0.2 - 0.55 - 0.6 - len, z + 0.12));
+    }
+    glintPts.push(new THREE.Vector3(x + 0.05, 1.45, z + 0.2));
+    return { e, sw, drops, ph };
+  };
+  const ear = [build(-0.75, 0, 0), build(0.95, -1.4, 1.3)];
+  const glint = addGlints(root, glintPts, 0.48);
+  const bokeh = addBokeh(s, 30, new THREE.Vector3(0, 0, 0), 10); const dust = addDust(s, 160, 7);
+  scenes.push({ s, start: 9.0, end: 12.8, update(t) {
+    const k = (t - 9.0) / 3.8;
+    ear.forEach(({ e, sw, drops, ph }) => { e.rotation.y = Math.sin(t * 0.7 + ph) * 0.45 + 0.2; sw.rotation.z = Math.sin(t * 2.0 + ph) * 0.06; drops.forEach((d) => (d.dg.rotation.z = Math.sin(t * 2.6 + d.ph + ph) * 0.1)); });
+    cam.position.set(-0.6 + k * 0.9, 1.0 - k * 0.9, 5.4 - ease(k) * 1.2); cam.lookAt(-0.2 + k * 0.2, 0.2 - k * 0.3, 0); cam.fov = 32;
+    glint(t); animAmbient(bokeh, dust, t);
+  } });
+}
+
+// ===== Scene 4: bangle stack =====
+{
+  const s = makeScene(); const root = new THREE.Group(); s.add(root);
+  const glintPts = [];
+  const specs = [[0.0, gold, 0.07, false], [0.2, gold, 0.11, true], [0.4, roseGold, 0.06, false], [0.58, gold, 0.09, false], [-0.2, gold, 0.06, false]];
+  specs.forEach(([y, mat, th, studded]) => {
+    const b = new THREE.Mesh(new THREE.TorusGeometry(1.15, th, 48, 240), mat); b.rotation.x = Math.PI / 2; b.position.y = y; root.add(b);
+    if (studded) { const n = 44; const im = new THREE.InstancedMesh(brilliant(0.055, 8), diamond, n); const o = new THREE.Object3D(); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; o.position.set(Math.cos(a) * (1.15 + th * 0.92), y, Math.sin(a) * (1.15 + th * 0.92)); o.lookAt(Math.cos(a) * 3, y, Math.sin(a) * 3); o.rotateX(Math.PI / 2); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (i % 5 === 0) glintPts.push(o.position.clone().multiplyScalar(1.03)); } root.add(im); }
+  });
+  // silk-like draped plane
+  const silkGeo = new THREE.PlaneGeometry(14, 10, 120, 80); const pa = silkGeo.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i); pa.setZ(i, Math.sin(x * 1.3 + y * 0.4) * 0.25 + Math.sin(x * 0.5 - y * 1.1) * 0.35); } silkGeo.computeVertexNormals();
+  const silk = new THREE.Mesh(silkGeo, new THREE.MeshPhysicalMaterial({ color: 0x24160c, roughness: 0.45, metalness: 0.05, sheen: 0.6, sheenColor: new THREE.Color(0xb88a52), sheenRoughness: 0.4 })); silk.rotation.x = -Math.PI / 2; silk.position.y = -0.9; s.add(silk);
+  const glint = addGlints(root, glintPts, 0.42);
+  const bokeh = addBokeh(s, 26, new THREE.Vector3(0, 1, -2), 10); const dust = addDust(s, 160, 7);
+  scenes.push({ s, start: 12.8, end: 16.3, update(t) {
+    const k = (t - 12.8) / 3.5;
+    root.rotation.y = t * 0.35; root.rotation.z = 0.12;
+    const a = -0.5 + k * 0.7; const r = 5.6 - ease(k) * 1.3; cam.position.set(Math.sin(a) * r, 1.6 + k * 0.5, Math.cos(a) * r); cam.lookAt(0, 0.2, 0); cam.fov = 32;
+    glint(t); animAmbient(bokeh, dust, t);
+  } });
+}
+
+// ===== Scene 5: end card (ring returns, small) =====
+{
+  const s = makeScene(); s.background = new THREE.Color(0x060403); const root = new THREE.Group(); s.add(root);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1, 0.11, 64, 220), gold); root.add(band);
+  const d = new THREE.Mesh(brilliant(0.42, 16), diamond); d.position.y = 1.47; root.add(d);
+  const cup = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.045, 16, 64), gold); cup.rotation.x = Math.PI / 2; cup.position.y = 1.14; root.add(cup);
+  const glint = addGlints(root, [new THREE.Vector3(0.1, 1.85, 0.3), new THREE.Vector3(-0.25, 1.65, 0.3)], 0.7);
+  const bokeh = addBokeh(s, 34, new THREE.Vector3(0, 0, 0), 12); const dust = addDust(s, 220, 8);
+  scenes.push({ s, start: 16.3, end: 20.01, update(t) {
+    const k = (t - 16.3) / 3.7;
+    root.rotation.y = 0.35 + Math.sin(t * 0.9) * 0.55; root.rotation.x = 0.2;
+    cam.position.set(0, -0.9, 16.5 - ease(k) * 1.0); cam.lookAt(0, -1.5, 0); cam.fov = 30;
+    glint(t); animAmbient(bokeh, dust, t);
+  } });
+}
+
+// ---------- post ----------
+const composer = new EffectComposer(renderer);
+const rp = new RenderPass(scenes[0].s, cam); composer.addPass(rp);
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.32, 0.35, 0.93); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---------- captions (VO timings + 0.8 s offset) ----------
+const caps = [
+  [0.8, 3.75, "हर चमक में, छुपी है एक कहानी"],
+  [6.25, 9.7, "बारीक कारीगरी, बेमिसाल ख़ूबसूरती"],
+  [10.2, 12.65, "हर गहना, सिर्फ़ आपके लिए"],
+  [13.25, 15.85, "क्योंकि आप हैं, सबसे ख़ास"],
+];
+const $ = (id) => document.getElementById(id);
+const cap = $("cap"), logo = $("logo"), flash = $("flash"), end = $("end"), fade = $("fade");
+const endLine = end.querySelector(".line"), endWord = end.querySelector(".word"), endTag = end.querySelector(".tag"), endCta = end.querySelector(".cta");
+
+function overlay(t) {
+  const c = caps.find(([a, b]) => t >= a - 0.4 && t <= b + 0.4);
+  if (c) { cap.textContent = c[2]; const o = win(t, c[0], c[1], 0.35); cap.style.opacity = o; cap.style.transform = `translateY(${(1 - o) * 18}px)`; cap.style.letterSpacing = `${0.02 + (1 - o) * 0.04}em`; } else cap.style.opacity = 0;
+  cap.style.backgroundPosition = `${(t * 18) % 200}% 0`;
+  // brand flash on the spoken "Velisqa"
+  const fo = win(t, 4.75, 6.2, 0.35); flash.style.opacity = fo; flash.style.letterSpacing = `${0.32 + (t - 4.3) * 0.04}em`; flash.style.backgroundPosition = `${(t * 40) % 200}% 0`;
+  logo.style.opacity = win(t, 6.3, 16.1, 0.6) * 0.9;
+  // end card
+  const e = clamp01((t - 16.4) / 0.6); end.style.opacity = e;
+  endWord.style.transform = `scale(${1.06 - 0.06 * ease(clamp01((t - 16.4) / 1.6))})`; endWord.style.backgroundPosition = `${(t * 30) % 200}% 0`;
+  endLine.style.width = `${ease(clamp01((t - 16.9) / 0.9)) * 520}px`;
+  endTag.style.opacity = clamp01((t - 17.1) / 0.6);
+  const ct = clamp01((t - 17.3) / 0.6); endCta.style.opacity = ct; endCta.style.transform = `translateX(-50%) translateY(${(1 - ease(ct)) * 30}px)`;
+  // dip-to-black transitions between scenes
+  const cuts = [4.6, 9.0, 12.8, 16.3]; let f = 0; cuts.forEach((c) => (f = Math.max(f, 1 - Math.abs(t - c) / 0.28))); f = Math.max(f, 1 - t / 0.5);
+  fade.style.opacity = clamp01(f) * 0.92;
+}
+
+window.setTime = (t) => {
+  const sc = scenes.find((x) => t >= x.start && t < x.end) ?? scenes[scenes.length - 1];
+  sc.update(t); cam.aspect = W / H; cam.updateProjectionMatrix();
+  rp.scene = sc.s; composer.render();
+  overlay(t);
+};
+await document.fonts.load('72px "Tiro"', "हर"); await document.fonts.load('300 150px "Cormorant"', "V"); await document.fonts.load('500 64px "Cormorant"', "S"); await document.fonts.load('italic 400 56px "Cormorant"', "F"); await document.fonts.ready;
+window.setTime(0);
+window.ready = true;
+</script>
+</body>
+</html>
