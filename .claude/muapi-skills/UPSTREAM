@@ -1,0 +1,4 @@
+Source: https://github.com/SamurAIGPT/muapi-skills
+Commit: 1dd7527a9d5e0477e18af8baf8c6915053585680
+Installed: 2026-11-30
+Linked into .claude/skills/ by name (one symlink per SKILL.md).
